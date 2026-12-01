@@ -1564,9 +1564,11 @@ function renderCase(){
  ${genHTML(t,c)}`;
  bindGen(body,t,c,state.answers);
  const prog=()=>document.getElementById('prog').textContent=`${body.querySelectorAll('.dchk:checked').length} de ${nReq}`;
- body.querySelectorAll('.dchk').forEach(i=>i.onchange=prog);
+ // marcações: guardadas com a consulta e válidas só para esta mesma lista
+ const sig=JSON.stringify([t.id,state.code,state.profile,state.answers]);if(!state.chk||state.chk.k!==sig)state.chk={k:sig,on:[]};
+ body.querySelectorAll('.dchk,.dcond').forEach(i=>{if(state.chk.on.includes(i.id))i.checked=true;i.onchange=()=>{state.chk.on=[...body.querySelectorAll('.dchk:checked,.dcond:checked')].map(x=>x.id);prog();};});prog();
  body.querySelectorAll('.mdl').forEach(a=>a.addEventListener('click',e=>e.stopPropagation()));
- document.getElementById('resetDocs').onclick=()=>{body.querySelectorAll('.dchk,.dcond').forEach(i=>i.checked=false);prog();};
+ document.getElementById('resetDocs').onclick=()=>{body.querySelectorAll('.dchk,.dcond').forEach(i=>i.checked=false);state.chk.on=[];prog();};
 }
 
 
@@ -2335,10 +2337,36 @@ document.addEventListener('click',e=>{
  const z=e.target.closest('[data-zoom]');if(z){const d=document.getElementById('zoom');d.querySelector('img').src=IMG[z.dataset.zoom];d.querySelector('img').alt=z.querySelector('img').alt;d.showModal();}
 });
 document.getElementById('zoom').addEventListener('click',e=>e.currentTarget.close());
-/* Cada aba guarda a própria tela enquanto o app está aberto (nada é gravado no aparelho). */
+/* Cada aba guarda a própria tela. A consulta em andamento também fica gravada neste aparelho, para o app voltar ao
+   mesmo ponto quando o celular o fecha em segundo plano (ex.: ao abrir um documento no navegador). Só as escolhas
+   (pedido, CNAE, perfil, respostas, marcações da lista, aba e posição na página), sem nenhum texto digitado;
+   vale por 8 horas e o botão “Apagar dados” apaga. */
 const TABS={anexo3:'cnae',publicacao:'publicacao',juntar:'juntar',municipe:'municipe',forms:'forms',inicio:'inicio',pedido:'inicio',cnae:'cnae',guia:'guia',textos:'textos',redacao:'redacao',mais:'guia'};
 const VIEWS={};let curView=null,navMode='';
 const viewFor=t=>VIEWS[t]||(VIEWS[t]={tab:t,el:null,hash:'',scroll:0,state:newState()});
+const SAVE_KEY='pop-praca-consulta',SAVE_TTL=8*3600*1000,SAVE_F=['code','profile','answers','cvar','clic','calb','ceq','chk'];
+function saveNow(){try{
+ if(curView)curView.scroll=window.scrollY;
+ const views={};
+ for(const [k,v] of Object.entries(VIEWS)){const s=v.state,o={};
+  for(const f of SAVE_F){const x=s[f];if(x!=null&&x!==''&&!(typeof x==='object'&&!Object.keys(x).length))o[f]=x;}
+  if(s.task)o.task=s.task.id;
+  if(Object.keys(o).length||v===curView){o.scroll=Math.round(v.scroll||0);views[k]=o;}}
+ localStorage.setItem(SAVE_KEY,JSON.stringify({t:Date.now(),hash:location.hash.slice(1),views}));
+}catch(e){}}
+let saveTm;const saveSoon=()=>{clearTimeout(saveTm);saveTm=setTimeout(saveNow,300);};
+function restoreSaved(){try{
+ const x=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');
+ if(!x||!(Date.now()-x.t<SAVE_TTL)){localStorage.removeItem(SAVE_KEY);return false;}
+ const tabs=Object.values(TABS);
+ for(const [k,o] of Object.entries(x.views||{})){if(!tabs.includes(k))continue;const v=viewFor(k),s=v.state;
+  for(const f of SAVE_F)if(o[f]!==undefined)s[f]=o[f];
+  if(o.task)s.task=DATA.tasks.find(t=>t.id===o.task)||null;
+  v.scroll=+o.scroll||0;}
+ // iPhone reabre o app no endereço inicial, sem a aba: volta para a tela gravada
+ const h=location.hash.slice(1);if(x.hash&&x.hash!==h&&(!h||h==='inicio'))history.replaceState(null,'','#'+x.hash);
+ return true;
+}catch(e){return false;}}
 function go(h){navMode='force';if(location.hash===h)router();else location.hash=h;}
 function openCnae(code){const st=viewFor('cnae').state;st.code=code;st.cvar='';st.clic='';st.ceq='';go('#cnae');}
 const setTitle=()=>{document.title=(app.querySelector('h1')?.textContent||'Manual da Praça')+' · Manual da Praça de Atendimento';};
@@ -2365,9 +2393,14 @@ document.querySelectorAll('.tabs a').forEach(x=>x.addEventListener('click',e=>{i
 {const w=document.getElementById('wipe');let tm;if(w)w.onclick=()=>{
  if(!w.classList.contains('armed')){w.classList.add('armed');w.textContent='Toque de novo para apagar';clearTimeout(tm);tm=setTimeout(()=>{w.classList.remove('armed');w.textContent='Apagar dados';},4000);return;}
  clearTimeout(tm);w.classList.remove('armed');w.textContent='Apagar dados';
- Object.values(VIEWS).forEach(v=>v.el&&v.el.remove());Object.keys(VIEWS).forEach(k=>delete VIEWS[k]);curView=null;
+ Object.values(VIEWS).forEach(v=>v.el&&v.el.remove());Object.keys(VIEWS).forEach(k=>delete VIEWS[k]);curView=null;try{localStorage.removeItem(SAVE_KEY);}catch(e){}
  go('#'+(TABS[(location.hash.slice(1)||'inicio').split('/')[0]]||'inicio'));toast('Dados apagados.');};}
-window.addEventListener('hashchange',router);router();
+window.addEventListener('hashchange',router);
+{const back=restoreSaved();router();if(back&&curView?.scroll){const y=curView.scroll;setTimeout(()=>window.scrollTo(0,y),80);}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveNow();});
+window.addEventListener('pagehide',saveNow);
+['click','change','input'].forEach(ev=>document.addEventListener(ev,saveSoon,true));
+window.addEventListener('hashchange',saveSoon);window.addEventListener('scroll',saveSoon,{passive:true});
 </script>
 <script>
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>{r.addEventListener('updatefound',()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller){const b=document.createElement('button');b.textContent='Nova versão do POP disponível — atualizar';b.style.cssText='position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99;background:#312e81;color:#fff;border:0;border-radius:10px;padding:12px 16px;font:600 14px system-ui;box-shadow:0 4px 14px rgba(0,0,0,.25)';b.onclick=()=>location.reload();document.body.appendChild(b);}});});}).catch(()=>{}));}
