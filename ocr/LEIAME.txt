@@ -1,0 +1,19 @@
+LEITOR DE TEXTO (OCR) — usado pela aba "Editar PDF e imagens" › Texto (OCR)
+==========================================================================
+
+Os arquivos desta pasta são publicados junto com o app (pasta ocr/ do site) e só
+são baixados quando alguém usa o reconhecimento de texto. O documento é processado
+no próprio aparelho; nada é enviado a servidor.
+
+Origem (pacotes npm, sem alteração):
+  tesseract.js 7.0.0 ............ tesseract.min.js, worker.min.js (licença Apache-2.0)
+  tesseract.js-core 7.0.0 ....... tesseract-core-{relaxedsimd-lstm,simd-lstm,lstm}.wasm.js
+                                  (Tesseract OCR compilado para WebAssembly; Apache-2.0)
+  @tesseract.js-data/por 1.0.0 .. por.traineddata.gz, da pasta 4.0.0_best_int
+                                  (modelo LSTM do português do projeto Tesseract; Apache-2.0)
+
+O navegador escolhe uma das três versões do core conforme o aparelho
+(relaxedsimd: Chrome recente; simd: Safari/Firefox; lstm: aparelhos antigos).
+
+Para atualizar: trocar os arquivos e mudar o nome OCR_CACHE no tools/mkpwa.py,
+para os aparelhos baixarem a versão nova.
